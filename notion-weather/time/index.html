@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>World Clock</title>
+<style>
+  body{
+    margin:0;
+    font-family: Inter, Arial, sans-serif;
+    background: transparent;
+    display:flex;
+    justify-content:center;
+    padding:10px;
+  }
+
+  .widget{
+    width:300px;
+  }
+
+  .grid{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+
+  .card{
+    background:#ffffff;
+    border:1px solid #d7eef9;
+    border-radius:14px;
+    padding:10px 12px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    box-shadow:0 2px 10px rgba(114,207,247,0.15);
+  }
+
+  .city{
+    font-size:12px;
+    color:#111827;
+    font-weight:600;
+  }
+
+  .right{
+    display:flex;
+    gap:10px;
+    align-items:center;
+  }
+
+  .gmt{
+    font-size:11px;
+    color:#72cff7;
+    white-space:nowrap;
+  }
+
+  .time{
+    font-size:14px;
+    font-weight:600;
+    color:#111827;
+    white-space:nowrap;
+  }
+</style>
+</head>
+<body>
+
+<div class="widget">
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const locations = [
+  { name:"Your Local", tz:Intl.DateTimeFormat().resolvedOptions().timeZone },
+  { name:"Miami", tz:"America/New_York" },
+  { name:"Las Vegas", tz:"America/Los_Angeles" },
+  { name:"London", tz:"Europe/London" },
+  { name:"Hamburg", tz:"Europe/Berlin" },
+  { name:"Sao Paulo", tz:"America/Sao_Paulo" },
+  { name:"Singapore", tz:"Asia/Singapore" },
+  { name:"Melbourne", tz:"Australia/Melbourne" }
+];
+
+const grid=document.getElementById("grid");
+
+function time(tz){
+  return new Intl.DateTimeFormat([],{
+    timeZone:tz,
+    hour:"2-digit",
+    minute:"2-digit",
+    hour12:true
+  }).format(new Date());
+}
+
+function gmt(tz){
+  const d=new Date();
+  const parts=new Intl.DateTimeFormat("en-US",{
+    timeZone:tz,
+    timeZoneName:"shortOffset"
+  }).formatToParts(d);
+  const p=parts.find(x=>x.type==="timeZoneName");
+  return p?p.value.replace("GMT","GMT "):"";
+}
+
+function render(){
+  grid.innerHTML="";
+  locations.forEach(l=>{
+    const c=document.createElement("div");
+    c.className="card";
+    c.innerHTML=`
+      <div class="city">${l.name}</div>
+      <div class="right">
+        <div class="gmt">${gmt(l.tz)}</div>
+        <div class="time">${time(l.tz)}</div>
+      </div>
+    `;
+    grid.appendChild(c);
+  });
+}
+
+render();
+setInterval(render,60000);
+</script>
+
+</body>
+</html>
