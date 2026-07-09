@@ -127,7 +127,30 @@
 
 <script>
 var useCelsius = true;
+var unitLocked = false; // true once the user picks a unit manually
 var wx = null;
+
+// Countries that primarily use Fahrenheit (US + territories, and a few others)
+var FAHRENHEIT_COUNTRIES = ['US','PR','GU','VI','AS','MP','UM','BS','BZ','KY','PW','FM','MH','LR'];
+
+function localeCountry(){
+  var lang = navigator.language || '';
+  var m = lang.match(/-([A-Za-z]{2})$/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+function applyUnitFromCountry(cc){
+  if(unitLocked || !cc) return;
+  useCelsius = FAHRENHEIT_COUNTRIES.indexOf(cc.toUpperCase()) === -1;
+}
+
+function loadSavedUnit(){
+  try {
+    var s = localStorage.getItem('weather-unit');
+    if(s === 'C'){ useCelsius = true; unitLocked = true; }
+    else if(s === 'F'){ useCelsius = false; unitLocked = true; }
+  } catch(e){}
+}
 
 var WMO_EMOJI = {0:'☀️',1:'🌤',2:'⛅',3:'☁️',45:'🌫',48:'🌫',51:'🌦',53:'🌦',55:'🌧',61:'🌧',63:'🌧',65:'🌧',71:'🌨',73:'❄️',75:'❄️',77:'🌨',80:'🌦',81:'🌧',82:'🌧',85:'🌨',86:'❄️',95:'⛈',96:'⛈',99:'⛈'};
 var WMO_DESC = {0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Foggy',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',61:'Light rain',63:'Moderate rain',65:'Heavy rain',71:'Light snow',73:'Moderate snow',75:'Heavy snow',77:'Snow grains',80:'Rain showers',81:'Moderate showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm + hail',99:'Heavy thunderstorm'};
@@ -170,7 +193,12 @@ function renderWeather(){
   showEl('widget-footer');
 }
 
-function toggleUnit(){ useCelsius = !useCelsius; renderWeather(); }
+function toggleUnit(){
+  useCelsius = !useCelsius;
+  unitLocked = true;
+  try { localStorage.setItem('weather-unit', useCelsius ? 'C' : 'F'); } catch(e){}
+  renderWeather();
+}
 
 function fetchWeather(lat, lon, cityName){
   setLoading('Loading weather data…');
@@ -205,9 +233,10 @@ function tryReverseGeocode(lat, lon, callback){
       var a = d.address || {};
       var city = a.city || a.town || a.village || a.county || a.state || (lat.toFixed(2)+', '+lon.toFixed(2));
       var country = a.country_code ? a.country_code.toUpperCase() : '';
+      applyUnitFromCountry(country || localeCountry());
       callback(city + (country ? ', '+country : ''));
     })
-    .catch(function(){ callback(lat.toFixed(2)+', '+lon.toFixed(2)); });
+    .catch(function(){ applyUnitFromCountry(localeCountry()); callback(lat.toFixed(2)+', '+lon.toFixed(2)); });
 }
 
 function tryIPGeo(index, callback, onFail){
@@ -217,7 +246,7 @@ function tryIPGeo(index, callback, onFail){
         .then(function(r){ return r.json(); })
         .then(function(d){
           if(!d.latitude) throw new Error('no coords');
-          return {lat:d.latitude, lon:d.longitude, city: (d.cityName||'') + (d.countryCode ? ', '+d.countryCode : '')};
+          return {lat:d.latitude, lon:d.longitude, cc:d.countryCode, city: (d.cityName||'') + (d.countryCode ? ', '+d.countryCode : '')};
         });
     },
     function(){
@@ -225,7 +254,7 @@ function tryIPGeo(index, callback, onFail){
         .then(function(r){ return r.json(); })
         .then(function(d){
           if(d.error) throw new Error(d.reason);
-          return {lat:d.latitude, lon:d.longitude, city: (d.city||'') + (d.country_code ? ', '+d.country_code : '')};
+          return {lat:d.latitude, lon:d.longitude, cc:d.country_code, city: (d.city||'') + (d.country_code ? ', '+d.country_code : '')};
         });
     },
     function(){
@@ -233,7 +262,7 @@ function tryIPGeo(index, callback, onFail){
         .then(function(r){ return r.json(); })
         .then(function(d){
           if(d.status!=='success') throw new Error('fail');
-          return {lat:d.lat, lon:d.lon, city: (d.city||'') + (d.countryCode ? ', '+d.countryCode : '')};
+          return {lat:d.lat, lon:d.lon, cc:d.countryCode, city: (d.city||'') + (d.countryCode ? ', '+d.countryCode : '')};
         });
     }
   ];
@@ -271,7 +300,7 @@ function loadWeather(){
         setStatus('Using IP-based location (browser location unavailable)');
         setLoading('Locating via IP address…');
         tryIPGeo(0,
-          function(geo){ fetchWeather(geo.lat, geo.lon, geo.city || 'Your location'); },
+          function(geo){ applyUnitFromCountry(geo.cc || localeCountry()); fetchWeather(geo.lat, geo.lon, geo.city || 'Your location'); },
           function(){
             hideEl('loading'); showEl('error-state'); setStatus(null);
             document.getElementById('error-msg').textContent = 'Could not determine your location. Please allow location access or check your internet connection.';
@@ -285,7 +314,7 @@ function loadWeather(){
   } else {
     setLoading('Locating via IP address…');
     tryIPGeo(0,
-      function(geo){ fetchWeather(geo.lat, geo.lon, geo.city || 'Your location'); },
+      function(geo){ applyUnitFromCountry(geo.cc || localeCountry()); fetchWeather(geo.lat, geo.lon, geo.city || 'Your location'); },
       function(){
         hideEl('loading'); showEl('error-state');
         document.getElementById('refresh-btn').classList.remove('refreshing');
@@ -294,6 +323,8 @@ function loadWeather(){
   }
 }
 
+loadSavedUnit();
+applyUnitFromCountry(localeCountry()); // initial guess; refined once location is known
 loadWeather();
 </script>
 </body>
